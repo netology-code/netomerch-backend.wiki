@@ -64,7 +64,8 @@ jobs:
           ssh-private-key: ${{ secrets.SSH_KEY }}
           ssh-host: ${{ secrets.SSH_SERVER }}
 ###########
-# этот экшн для добавления нашего сервера в known-hosts - это необходимо для дальнейшего подключения к нему с помощью докера
+# этот экшн для добавления нашего сервера в known-hosts - это необходимо 
+# для дальнейшего подключения к нему с помощью докера
 
       - name: Setup python
         uses: actions/setup-python@v2
