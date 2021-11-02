@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
 ###########
 # Проверяем, что пр не просто закрыт, а смерджен
+
     steps:
       - name: Checkout
         uses: actions/checkout@v2
@@ -77,27 +78,35 @@ jobs:
           cd ${{ github.workspace }}/deploy-dev
 ###########
 # переходим в папку с проектом
+
           sudo pip install docker-compose
 ###########
 # устанавливаем docker-compose в виртуалке
+
           export SECRET_KEY=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
 ###########
-# генерируем SECRET_KEy для джанго и кладем его в переменные среды
+# генерируем SECRET_KEY для джанго и кладем его в переменные среды
+
           docker context create remote --docker "host=ssh://${{ secrets.SSH_USER }}@${{ secrets.SSH_SERVER}}"
 ###########
 # Магия! Создаем контекст для докера, в котором подключаемся к удаленному серверу (нашему VPS)
+
           docker context use remote
 ###########
 # говорим докеру, что следующие команды надо выполнять на удаленном сервере
+
           docker pull ghcr.io/${{ github.repository }}:dev
 ###########
 # тащим свежий образ
+
           docker-compose --context remote down
 ###########
 # останавливаем docker-compose на удаленном сервере
+
           docker-compose --context remote up -d
 ###########
 # там же запускаем
+
           for image in $(docker image ls| grep none|awk '{print $3}' | cat) ; do docker image rm "$image"; done
 ###########
 # эта команда удалит старые образы с версией вида <none>
