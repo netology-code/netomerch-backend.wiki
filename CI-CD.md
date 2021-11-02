@@ -87,6 +87,11 @@ jobs:
 ###########
 # генерируем SECRET_KEY для джанго и кладем его в переменные среды
 
+          export REPO_NAME=${{ github.repository }}
+###########
+# кладем название репозитория в переменные среды для docker-compose
+           
+
           docker context create remote --docker "host=ssh://${{ secrets.SSH_USER }}@${{ secrets.SSH_SERVER}}"
 ###########
 # Магия! Создаем контекст для докера, в котором подключаемся к удаленному серверу (нашему VPS)
@@ -131,7 +136,7 @@ services:
     hostname: db-postgres
 
   api:
-    image: ghcr.io/mikepro-alfamail-ru/cicd_testing:dev
+    image: ghcr.io/${REPO_NAME}:dev
     env_file:
       - docker-compose.env
     command: sh /netomerch-backend/run.sh
