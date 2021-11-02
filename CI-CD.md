@@ -2,9 +2,15 @@
 
 Сделано на основе:
 
-1. https://matakov.com/kak-peredat-peremennye-okruzheniya-github-actions-secrets-na-udalennyj-server-dlya-docker-compose/
+1. https://matakov.com/udalennyj-deploj-s-pomoshhyu-docker-compose-na-github-actions/
 
 2. https://github.com/artrey/web-chat/blob/master/.github/workflows/ci.yml
+
+## Чем хорош этот workflow?
+
+Для его работы нам достаточно только доступа на удаленную машину с правом запускать docker-compose. Не надо создавать никаких файлов или папок на ней, можно даже вообще к ней не подключаться. 
+
+При смене сервера достаточно поменять SSH_SERVER, SSH_USER, SSH_KEY в секретах, и все будет разворачиваться на новом.
 
 # Разбираем workflow
 
