@@ -9,79 +9,94 @@
 # Разбираем workflow
 
 ```
-name: ci
+name: dev_deploy
 
 on:
-  push:
-    branches: [ dev ]
   pull_request:
+    types: [ closed ]
     branches: [ dev ]
-# запускаем при пуше, или при коммите пулл реквеста
+###########
+# Запускается только при закрытом пул-реквесте в дев
 
 jobs:
-  dockerize:
+  deploy:
+    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+###########
+# Проверяем, что пр не просто закрыт, а смерджен
     steps:
+      - name: Checkout
+        uses: actions/checkout@v2
+###########
+# этот экшн передает содержимое репозитория в виртуалку
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v1
+###########
+# устанавливаем докер в виртуалку
 
-      - name: Login to ghcr.io
+      - name: Login to DockerHub
         uses: docker/login-action@v1
         with:
           registry: ghcr.io
-          username: ${{ secrets.REPO_LOGIN }}
-          password: ${{ secrets.REPO_TOKEN }}
-#логинимся на ghcr.io (Хаб образов dicker на GitHub)
- 
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+###########
+# логинимся в ghcr.io
+
       - name: Build and push
         uses: docker/build-push-action@v2
         with:
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:latest
-# строим образ докер, пушим его на ghcr.io
+          tags: ghcr.io/${{ github.repository }}:dev
+###########
+# собираем и отправляем докер образ
 
-
-      - name: executing remote ssh commands restart service
-        uses: appleboy/ssh-action@master
+      - name: Setup SSH
+        uses: kielabokkie/ssh-key-and-known-hosts-action@v1
         with:
-          host: ${{ secrets.SERVER_IP }}
-          username: ${{ secrets.LOGIN }}
-          key: ${{ secrets.SSH_KEY }}
-# Подключаемся к нашему серверу
+          ssh-private-key: ${{ secrets.SSH_KEY }}
+          ssh-host: ${{ secrets.SSH_SERVER }}
+###########
+# этот экшн для добавления нашего сервера в known-hosts - это необходимо для дальнейшего подключения к нему с помощью докера
 
-          script: |
-            cd ~/netomerch-backend/dev
-# Положил пока все в свою домашнюю папку
-            
-            echo DB_ENGINE=${{ secrets.DB_ENGINE }} > .env
-            echo DB_NAME=${{ secrets.DB_NAME }} >> .env
-            echo DB_USER=${{ secrets.DB_USER }} >> .env
-            echo DB_PASSWORD=${{ secrets.DB_PASSWORD }} >> .env
-            echo DB_HOST=${{ secrets.DB_HOST }} >> .env
-            echo DB_PORT=${{ secrets.DB_PORT }} >> .env
-            echo POSTGRES_USER=${{ secrets.DB_USER }} >> .env
-            echo POSTGRES_PASSWORD=${{ secrets.DB_PASSOWRD }} >> .env
-            echo POSTGRES_DB=${{ secrets.DB_NAME }} >> .env
-            echo SECRET_KEY=${{ secrets.SECRET_KEY }} >> .env
-            echo DEBUG=1 >> .env
-# записываем переменные окружения для контейнеров в .env на сервере            
+      - name: Setup python
+        uses: actions/setup-python@v2
+###########
+# устанавливаем питон в виртуалку
 
-            export REPO=${{ github.repository }}
-# передаем имя репозитория на сервер
-
-            sh down.sh
-# останавливаю docker-compose
-
-            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/netomerch-backend:latest
-# сливаю свежесобранный образ нашего приложения с докерхаба
-
-            sh up.sh
-# запускаю docker-compose
-
+      - name: Pull and restart
+        run: |
+          cd ${{ github.workspace }}/deploy-dev
+###########
+# переходим в папку с проектом
+          sudo pip install docker-compose
+###########
+# устанавливаем docker-compose в виртуалке
+          export SECRET_KEY=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
+###########
+# генерируем SECRET_KEy для джанго и кладем его в переменные среды
+          docker context create remote --docker "host=ssh://${{ secrets.SSH_USER }}@${{ secrets.SSH_SERVER}}"
+###########
+# Магия! Создаем контекст для докера, в котором подключаемся к удаленному серверу (нашему VPS)
+          docker context use remote
+###########
+# говорим докеру, что следующие команды надо выполнять на удаленном сервере
+          docker pull ghcr.io/${{ github.repository }}:dev
+###########
+# тащим свежий образ
+          docker-compose --context remote down
+###########
+# останавливаем docker-compose на удаленном сервере
+          docker-compose --context remote up -d
+###########
+# там же запускаем
+          for image in $(docker image ls| grep none|awk '{print $3}' | cat) ; do docker image rm "$image"; done
+###########
+# эта команда удалит старые образы с версией вида <none>
 ```
 
-# Файлы на сервере
+# Файлы в deploy-dev
 
 ## docker-compose.yml
 
@@ -92,7 +107,7 @@ services:
   db-postgres:
     image: postgres:11.0-alpine
     env_file:
-      - .env
+      - docker-compose.env
     volumes:
       - pg-data:/var/lib/postgresql/data
     networks:
@@ -100,9 +115,9 @@ services:
     hostname: db-postgres
 
   api:
-    image: ghcr.io/${REPO}:latest
+    image: ghcr.io/mikepro-alfamail-ru/cicd_testing:dev
     env_file:
-      - .env
+      - docker-compose.env
     command: sh /netomerch-backend/run.sh
     depends_on:
       - db-postgres
@@ -120,16 +135,18 @@ volumes:
   pg-data:
 ```
 
-## up.sh (Скрипт запуска docker-compose)
+## docker-compose.env
 
 ```
-#!/bin/sh
-docker-compose --env-file .env.dev up -d --force-recreate
-```
-
-## down.sh (Скрипт остановки docker-compose)
-
-```
-#!/bin/sh
-docker-compose down
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=netomerch
+DB_ENGINE=django.db.backends.postgresql_psycopg2
+DB_NAME=${POSTGRES_DB}
+DB_USER=${POSTGRES_USER}
+DB_PASSWORD=${POSTGRES_PASSWORD}
+DB_HOST=db-postgres
+DB_PORT=5432
+SECRET_KEY=${SECRET_KEY}
+DEBUG=1
 ```
