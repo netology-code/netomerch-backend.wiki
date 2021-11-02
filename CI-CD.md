@@ -83,7 +83,7 @@ jobs:
 ###########
 # устанавливаем docker-compose в виртуалке
 
-          export SECRET_KEY=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
+          export SECRET_KEY=$(echo $RANDOM | md5sum | head -c 20; echo;)
 ###########
 # генерируем SECRET_KEY для джанго и кладем его в переменные среды
 
