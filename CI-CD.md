@@ -136,104 +136,104 @@ jobs:
 ```
 name: dev_deploy
 
+###########
+# Запускается только при закрытом пул-реквесте в дев
 on:
   pull_request:
     types: [ closed ]
     branches: [ dev ]
-###########
-# Запускается только при закрытом пул-реквесте в дев
 
 jobs:
   deploy:
-    if: github.event.pull_request.merged == true
-    runs-on: ubuntu-latest
 ###########
 # Проверяем, что пр не просто закрыт, а смерджен
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
 
+###########
+# этот экшн передает содержимое репозитория в виртуалку
     steps:
       - name: Checkout
         uses: actions/checkout@v2
-###########
-# этот экшн передает содержимое репозитория в виртуалку
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v1
 ###########
 # устанавливаем докер в виртуалку
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v1
 
+###########
+# логинимся в ghcr.io
       - name: Login to DockerHub
         uses: docker/login-action@v1
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-###########
-# логинимся в ghcr.io
 
+###########
+# собираем и отправляем докер образ
       - name: Build and push
         uses: docker/build-push-action@v2
         with:
           push: true
           tags: ghcr.io/${{ github.repository }}:dev
-###########
-# собираем и отправляем докер образ
 
+###########
+# этот экшн для добавления нашего сервера в known-hosts - это необходимо 
+# для дальнейшего подключения к нему с помощью докера
       - name: Setup SSH
         uses: kielabokkie/ssh-key-and-known-hosts-action@v1
         with:
           ssh-private-key: ${{ secrets.SSH_KEY }}
           ssh-host: ${{ secrets.SSH_SERVER }}
-###########
-# этот экшн для добавления нашего сервера в known-hosts - это необходимо 
-# для дальнейшего подключения к нему с помощью докера
 
-      - name: Setup python
-        uses: actions/setup-python@v2
 ###########
 # устанавливаем питон в виртуалку
+      - name: Setup python
+        uses: actions/setup-python@v2
 
+###########
+# переходим в папку с проектом
       - name: Pull and restart
         run: |
           cd ${{ github.workspace }}/deploy-dev
-###########
-# переходим в папку с проектом
 
-          sudo pip install docker-compose
 ###########
 # устанавливаем docker-compose в виртуалке
+          sudo pip install docker-compose
 
-          export SECRET_KEY=$(echo $RANDOM | md5sum | head -c 20; echo;)
 ###########
 # генерируем SECRET_KEY для джанго и кладем его в переменные среды
+          export SECRET_KEY=$(echo $RANDOM | md5sum | head -c 20; echo;)
 
-          export REPO_NAME=${{ github.repository }}
 ###########
 # кладем название репозитория в переменные среды для docker-compose
+          export REPO_NAME=${{ github.repository }}
            
 
-          docker context create remote --docker "host=ssh://${{ secrets.SSH_USER }}@${{ secrets.SSH_SERVER}}"
 ###########
 # Магия! Создаем контекст для докера, в котором подключаемся к удаленному серверу (нашему VPS)
+          docker context create remote --docker "host=ssh://${{ secrets.SSH_USER }}@${{ secrets.SSH_SERVER}}"
 
-          docker context use remote
 ###########
 # говорим докеру, что следующие команды надо выполнять на удаленном сервере
+          docker context use remote
 
-          docker pull ghcr.io/${{ github.repository }}:dev
 ###########
 # тащим свежий образ
+          docker pull ghcr.io/${{ github.repository }}:dev
 
-          docker-compose --context remote down
 ###########
 # останавливаем docker-compose на удаленном сервере
+          docker-compose --context remote down
 
-          docker-compose --context remote up -d
 ###########
 # там же запускаем
+          docker-compose --context remote up -d
 
-          for image in $(docker image ls| grep none|awk '{print $3}' | cat) ; do docker image rm "$image"; done
 ###########
 # эта команда удалит старые образы с версией вида <none>
+          for image in $(docker image ls| grep none|awk '{print $3}' | cat) ; do docker image rm "$image"; done
 ```
 
 # Файлы в deploy-dev
